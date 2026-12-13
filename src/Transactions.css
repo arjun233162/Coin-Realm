@@ -1,0 +1,66 @@
+.transactions-page {
+  min-width: 0;
+}
+
+.transaction-summary-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 20px;
+}
+
+.transactions-filters {
+  flex-wrap: wrap;
+}
+
+.transactions-filters select {
+  min-height: 34px;
+  padding: 0 10px;
+  color: #dce1e9;
+  background: #0d121b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 10px;
+  outline: none;
+}
+
+.transactions-filters select:focus {
+  border-color: #ffad5c;
+}
+
+.transaction-type-pill {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 9px;
+  text-transform: capitalize;
+}
+
+.transaction-type-pill.income {
+  color: #65d9a8;
+  background: rgba(68, 205, 143, 0.1);
+}
+
+.transaction-type-pill.expense {
+  color: #ffb46b;
+  background: rgba(255, 155, 66, 0.1);
+}
+
+@media (max-width: 950px) {
+  .transaction-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .transaction-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .transactions-filters {
+    width: 100%;
+  }
+
+  .transactions-filters select {
+    flex: 1;
+  }
+}
