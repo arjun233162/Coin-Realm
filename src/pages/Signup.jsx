@@ -33,7 +33,7 @@ export default function Signup() {
       setLoading(true);
 
       const response = await fetch(
-        "http://localhost:5000/api/auth/signup",
+    "https://coin-realm-backend.vercel.app/api/auth/signup",
         {
           method: "POST",
           headers: {
