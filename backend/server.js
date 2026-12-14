@@ -66,11 +66,8 @@ app.get("/api/test-db", async (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-// Start a local server only during local development.
-if (!process.env.VERCEL) {
-    app.listen(PORT, () => {
-        console.log(`Coin Realm backend running on port ${PORT}`);
-    });
-}
+app.listen(PORT, () => {
+    console.log(`Coin Realm backend running on port ${PORT}`);
+});
 
 export default app;

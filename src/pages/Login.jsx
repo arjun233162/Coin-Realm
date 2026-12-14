@@ -21,7 +21,7 @@ export default function Login() {
       setLoading(true);
 
       const response = await fetch(
-        "https://coin-realm-backend.vercel.app/api/auth/login",
+        "http://localhost:5000/api/auth/Login",
         {
           method: "POST",
           headers: {
