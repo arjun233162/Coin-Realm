@@ -7,26 +7,44 @@ const router = express.Router();
 
 router.use(authMiddleware);
 
-// 1. GET all goals for logged-in user
+// Get the logged-in user's savings goals table
+function getUserTable(userId) {
+    const id = Number(userId);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Invalid user ID.");
+    }
+
+    return `user_${id}_savings_goals`;
+}
+
+// 1. GET all goals
 router.get("/", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [rows] = await db.query(
-            `SELECT * FROM savings_goals
+            `SELECT * FROM \`${table}\`
              WHERE user_id = ?
              ORDER BY created_at DESC`,
             [req.userId]
         );
 
         res.json(rows);
+
     } catch (error) {
         console.error("Get goals error:", error);
-        res.status(500).json({ message: "Failed to fetch goals" });
+        res.status(500).json({
+            message: "Failed to fetch goals"
+        });
     }
 });
 
 // 2. CREATE a savings goal
 router.post("/", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const {
             goal_name,
             target_amount,
@@ -49,7 +67,7 @@ router.post("/", async (req, res) => {
         }
 
         const [result] = await db.query(
-            `INSERT INTO savings_goals
+            `INSERT INTO \`${table}\`
              (user_id, goal_name, target_amount, saved_amount, target_date, description)
              VALUES (?, ?, ?, ?, ?, ?)`,
             [
@@ -69,13 +87,17 @@ router.post("/", async (req, res) => {
 
     } catch (error) {
         console.error("Create goal error:", error);
-        res.status(500).json({ message: "Failed to create goal" });
+        res.status(500).json({
+            message: "Failed to create goal"
+        });
     }
 });
 
 // 3. UPDATE a savings goal
 router.put("/:id", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const {
             goal_name,
             target_amount,
@@ -98,7 +120,7 @@ router.put("/:id", async (req, res) => {
         }
 
         const [result] = await db.query(
-            `UPDATE savings_goals
+            `UPDATE \`${table}\`
              SET goal_name = ?, target_amount = ?, saved_amount = ?,
                  target_date = ?, description = ?
              WHERE goal_id = ? AND user_id = ?`,
@@ -114,35 +136,49 @@ router.put("/:id", async (req, res) => {
         );
 
         if (result.affectedRows === 0) {
-            return res.status(404).json({ message: "Goal not found" });
+            return res.status(404).json({
+                message: "Goal not found"
+            });
         }
 
-        res.json({ message: "Savings goal updated successfully" });
+        res.json({
+            message: "Savings goal updated successfully"
+        });
 
     } catch (error) {
         console.error("Update goal error:", error);
-        res.status(500).json({ message: "Failed to update goal" });
+        res.status(500).json({
+            message: "Failed to update goal"
+        });
     }
 });
 
 // 4. DELETE a savings goal
 router.delete("/:id", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [result] = await db.query(
-            `DELETE FROM savings_goals
+            `DELETE FROM \`${table}\`
              WHERE goal_id = ? AND user_id = ?`,
             [req.params.id, req.userId]
         );
 
         if (result.affectedRows === 0) {
-            return res.status(404).json({ message: "Goal not found" });
+            return res.status(404).json({
+                message: "Goal not found"
+            });
         }
 
-        res.json({ message: "Savings goal deleted successfully" });
+        res.json({
+            message: "Savings goal deleted successfully"
+        });
 
     } catch (error) {
         console.error("Delete goal error:", error);
-        res.status(500).json({ message: "Failed to delete goal" });
+        res.status(500).json({
+            message: "Failed to delete goal"
+        });
     }
 });
 

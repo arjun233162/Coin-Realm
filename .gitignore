@@ -23,3 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 backend/.env
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example

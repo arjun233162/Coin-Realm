@@ -1,0 +1,236 @@
+
+/* COIN REALM - UNIFIED PURPLE DARK THEME */
+
+:root {
+  --bg: #090d17;
+  --surface: #101722;
+  --surface-light: #151e2c;
+  --purple: #5145e5;
+  --purple-light: #655cf0;
+  --text: #f4f5f8;
+  --muted: #929db0;
+  --border: rgba(255, 255, 255, 0.08);
+}
+
+/* Main backgrounds */
+body,
+#root,
+.dashboard-layout,
+.dashboard-main,
+.site-shell {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+}
+
+/* Sidebar */
+.dashboard-sidebar {
+  background: #0d1320 !important;
+  border-color: var(--border) !important;
+}
+
+.dashboard-brand-icon,
+.brand-icon {
+  background: var(--purple) !important;
+  color: white !important;
+}
+
+.dashboard-brand > span:last-child > span,
+.brand-accent {
+  color: var(--purple-light) !important;
+}
+
+.dashboard-nav-link.active {
+  color: #a9a3ff !important;
+  background: rgba(81, 69, 229, 0.16) !important;
+  border-color: rgba(81, 69, 229, 0.3) !important;
+}
+
+.dashboard-nav-link.active svg {
+  color: var(--purple-light) !important;
+}
+
+.active-dot {
+  background: var(--purple-light) !important;
+}
+
+/* Buttons */
+.dashboard-primary-button,
+.goals-primary-btn,
+.settings-save-btn,
+.settings-reset-btn,
+.button,
+.auth-submit {
+  background: var(--purple) !important;
+  color: white !important;
+  border-color: var(--purple) !important;
+}
+
+.dashboard-primary-button:hover,
+.goals-primary-btn:hover,
+.settings-save-btn:hover,
+.button:hover {
+  background: #4338ca !important;
+}
+
+/* Cards and panels */
+.dashboard-panel,
+.summary-card,
+.goal-card,
+.goals-modal,
+.calculator-card,
+.settings-card,
+.planner-results,
+.calculator-display,
+.planner-result-grid > div {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+}
+
+.dashboard-topbar,
+.dashboard-topbar h1,
+.dashboard-topbar h2,
+.dashboard-welcome h2,
+.panel-heading h3,
+.goal-card h3,
+.goals-section-heading h2,
+.calculator-card-heading h2,
+.settings-card-heading h2 {
+  color: var(--text) !important;
+}
+
+/* Secondary text */
+.dashboard-welcome p,
+.dashboard-eyebrow,
+.goal-description,
+.goal-amount-row,
+.goal-progress-meta,
+.goals-section-heading p,
+.calculator-card-heading p,
+.calculator-hint,
+.settings-card-heading p,
+.settings-footnote {
+  color: var(--muted) !important;
+}
+
+/* Icons and highlights */
+.goals-summary-icon,
+.goal-card-icon,
+.goals-empty-icon,
+.settings-heading-icon,
+.analytics-icon {
+  background: rgba(81, 69, 229, 0.18) !important;
+  color: #a9a3ff !important;
+}
+
+.goal-amount-row strong,
+.goal-progress-meta strong,
+.planner-result-main > strong {
+  color: #a9a3ff !important;
+}
+
+/* Progress bars */
+.goal-progress-track,
+.planner-progress-track {
+  background: #252d40 !important;
+}
+
+.goal-progress-fill,
+.planner-progress-track > div {
+  background: linear-gradient(90deg, #5145e5, #9189ff) !important;
+}
+
+/* Inputs */
+input,
+select,
+textarea,
+.transaction-search input,
+.transaction-form input,
+.transaction-form select,
+.goals-modal input,
+.goals-modal textarea,
+.settings-fields input,
+.settings-fields select,
+.planner-fields input {
+  background: #151e2c !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #788397 !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--purple-light) !important;
+  outline: none;
+}
+
+/* Tables */
+.transaction-table th,
+.analytics-table th {
+  background: #151e2c !important;
+  color: #a9a3ff !important;
+}
+
+.transaction-table td,
+.analytics-table td {
+  color: #d5d9e3 !important;
+  border-color: var(--border) !important;
+}
+
+/* Modals */
+.goals-modal-backdrop,
+.transaction-modal-backdrop {
+  background: rgba(0, 0, 0, 0.75) !important;
+}
+
+.goals-modal label,
+.goals-modal-heading h2 {
+  color: var(--text) !important;
+}
+
+.goals-cancel-btn,
+.goals-modal-heading > button,
+.goal-card-actions button,
+.settings-reset-btn {
+  background: #1a2434 !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+/* Authentication pages */
+.auth-page {
+  background: var(--bg) !important;
+}
+
+.auth-art {
+  background:
+    radial-gradient(ellipse at 50% 70%, rgba(81, 69, 229, 0.18), transparent 48%),
+    linear-gradient(145deg, #111927, #090d15) !important;
+}
+
+.auth-benefits svg,
+.auth-switch a {
+  color: #a9a3ff !important;
+}
+
+.moon {
+  background: linear-gradient(145deg, #c8c3ff, #5145e5) !important;
+  box-shadow: 0 0 80px rgba(81, 69, 229, 0.3) !important;
+}
+
+.auth-form input:focus {
+  border-color: var(--purple-light) !important;
+}
+
+/* Mobile layout */
+@media (max-width: 760px) {
+  .dashboard-main {
+    margin-left: 0 !important;
+  }
+}

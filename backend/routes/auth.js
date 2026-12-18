@@ -1,3 +1,4 @@
+/* global process */
 
 import express from "express";
 import bcrypt from "bcrypt";
@@ -8,6 +9,9 @@ const router = express.Router();
 
 // SIGNUP API
 router.post("/signup", async (req, res) => {
+    let userId = null;
+    const createdTables = [];
+
     try {
         const { name, email, password } = req.body;
 
@@ -39,6 +43,7 @@ router.post("/signup", async (req, res) => {
 
         const passwordHash = await bcrypt.hash(password, 12);
 
+        // Create user in central users table
         const [result] = await db.execute(
             `INSERT INTO users
             (full_name, email, password_hash)
@@ -46,8 +51,38 @@ router.post("/signup", async (req, res) => {
             [cleanName, cleanEmail, passwordHash]
         );
 
+        userId = result.insertId;
+
+        // Generate separate table names for this user
+        const tables = [
+            `user_${userId}_transactions`,
+            `user_${userId}_budgets`,
+            `user_${userId}_category_budgets`,
+            `user_${userId}_savings_goals`
+        ];
+
+        // Copy the structure of the existing finance tables
+        const sourceTables = [
+            "transactions",
+            "budgets",
+            "category_budgets",
+            "savings_goals"
+        ];
+
+        for (let i = 0; i < tables.length; i++) {
+            const newTable = tables[i];
+            const sourceTable = sourceTables[i];
+
+            // Table names are generated only from the database user ID
+            await db.query(
+                `CREATE TABLE \`${newTable}\` LIKE \`${sourceTable}\``
+            );
+
+            createdTables.push(newTable);
+        }
+
         const user = {
-            id: result.insertId,
+            id: userId,
             name: cleanName,
             email: cleanEmail
         };
@@ -58,7 +93,7 @@ router.post("/signup", async (req, res) => {
             { expiresIn: "1d" }
         );
 
-        res.status(201).json({
+        return res.status(201).json({
             message: "Account created successfully!",
             token,
             user
@@ -67,7 +102,27 @@ router.post("/signup", async (req, res) => {
     } catch (error) {
         console.error("Signup error:", error);
 
-        res.status(500).json({
+        // Clean up partially created tables and user if signup fails
+        for (const table of createdTables) {
+            try {
+                await db.query(`DROP TABLE IF EXISTS \`${table}\``);
+            } catch (cleanupError) {
+                console.error("Table cleanup error:", cleanupError);
+            }
+        }
+
+        if (userId !== null) {
+            try {
+                await db.execute(
+                    "DELETE FROM users WHERE user_id = ?",
+                    [userId]
+                );
+            } catch (cleanupError) {
+                console.error("User cleanup error:", cleanupError);
+            }
+        }
+
+        return res.status(500).json({
             message: "Server error during signup."
         });
     }

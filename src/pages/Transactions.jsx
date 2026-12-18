@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Wallet, LayoutDashboard, ArrowLeftRight, ChartNoAxesCombined,
@@ -9,6 +10,8 @@ import {
 
 import "../Dashboard.css";
 import "../Transactions.css";
+
+const API_URL = "http://localhost:5000/api/transactions";
 
 const navItems = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -26,6 +29,8 @@ const currency = (amount) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(Number(amount) || 0);
+
+const todayString = () => new Date().toISOString().slice(0, 10);
 
 function getCategoryIcon(category) {
   const icons = {
@@ -48,43 +53,6 @@ export default function Transactions() {
   const [apiError, setApiError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const API_URL = "http://localhost:5000/api/transactions";
-
-  async function loadTransactions() {
-    const token = localStorage.getItem("coinrealmToken");
-    if (!token) {
-      setApiError("You are not logged in. Please log in again.");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setApiError("");
-      const response = await fetch(API_URL, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await response.json().catch(() => []);
-      if (!response.ok) {
-        throw new Error(data.message || "Could not load transactions.");
-      }
-      if (!Array.isArray(data)) {
-        throw new Error("Unexpected response from the transactions API.");
-      }
-
-      setTransactions(data.map((item) => ({
-        id: item.transaction_id,
-        title: item.title,
-        amount: Number(item.amount),
-        type: item.type,
-        category: item.category,
-        date: String(item.transaction_date).slice(0, 10),
-      })));
-    } catch (error) {
-      setApiError(error.message || "Could not connect to the server.");
-    } finally {
-      setLoading(false);
-    }
-  }
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -96,23 +64,76 @@ export default function Transactions() {
     type: "expense",
     category: "Food",
     amount: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: todayString(),
   });
 
-  useEffect(() => {
-    loadTransactions();
-    // Refresh when another page changes transaction data.
-    const refresh = () => loadTransactions();
-    window.addEventListener("focus", refresh);
-    window.addEventListener("coinrealmTransactionsUpdated", refresh);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("coinrealmTransactionsUpdated", refresh);
-    };
-    // Load once when this page mounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Fetch transactions belonging to the logged-in user
+  const loadTransactions = useCallback(async () => {
+    const token = localStorage.getItem("coinrealmToken");
+
+    if (!token) {
+      setApiError("You are not logged in. Please log in again.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setApiError("");
+
+      const response = await fetch(API_URL, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not load transactions.");
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("Unexpected response from the transactions API.");
+      }
+
+      setTransactions(
+        data.map((item) => ({
+          id: item.transaction_id,
+          title: item.title,
+          amount: Number(item.amount),
+          type: item.type,
+          category: item.category,
+          date: item.transaction_date
+            ? String(item.transaction_date).slice(0, 10)
+            : "",
+        }))
+      );
+    } catch (error) {
+      setApiError(error.message || "Could not connect to the server.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  // Load data when the page opens and refresh when needed
+ useEffect(() => {
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  loadTransactions();
+
+  const refresh = () => {
+    loadTransactions();
+  };
+
+  window.addEventListener("focus", refresh);
+  window.addEventListener("coinrealmTransactionsUpdated", refresh);
+
+  return () => {
+    window.removeEventListener("focus", refresh);
+    window.removeEventListener("coinrealmTransactionsUpdated", refresh);
+  };
+}, [loadTransactions]);
+
+  // Calculate totals
   const totals = useMemo(() => {
     const income = transactions
       .filter((item) => item.type === "income")
@@ -122,13 +143,18 @@ export default function Transactions() {
       .filter((item) => item.type === "expense")
       .reduce((sum, item) => sum + Number(item.amount), 0);
 
-    return { income, expenses, balance: income - expenses };
+    return {
+      income,
+      expenses,
+      balance: income - expenses,
+    };
   }, [transactions]);
 
   const categories = [
-    ...new Set(transactions.map((item) => item.category)),
+    ...new Set(transactions.map((item) => item.category).filter(Boolean)),
   ];
 
+  // Search and filter transactions
   const filteredTransactions = transactions.filter((item) => {
     const matchesSearch =
       `${item.title} ${item.category}`
@@ -145,16 +171,24 @@ export default function Transactions() {
     return matchesSearch && matchesType && matchesCategory;
   });
 
-  async function addTransaction(e) {
-    e.preventDefault();
+  // Add a new transaction
+  async function addTransaction(event) {
+    event.preventDefault();
 
     const amount = Number(form.amount);
-    if (!form.title.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setApiError("Enter a transaction name and a valid amount.");
+
+    if (
+      !form.title.trim() ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !form.date
+    ) {
+      setApiError("Enter a transaction name, valid amount, and date.");
       return;
     }
 
     const token = localStorage.getItem("coinrealmToken");
+
     if (!token) {
       setApiError("Your session has expired. Please log in again.");
       return;
@@ -182,20 +216,25 @@ export default function Transactions() {
       });
 
       const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
         throw new Error(data.message || "Could not save transaction.");
       }
 
       await loadTransactions();
-      window.dispatchEvent(new Event("coinrealmTransactionsUpdated"));
+
+      window.dispatchEvent(
+        new Event("coinrealmTransactionsUpdated")
+      );
 
       setForm({
         title: "",
         type: "expense",
         category: "Food",
         amount: "",
-        date: new Date().toISOString().slice(0, 10),
+        date: todayString(),
       });
+
       setModalOpen(false);
     } catch (error) {
       setApiError(error.message || "Could not save transaction.");
@@ -204,10 +243,12 @@ export default function Transactions() {
     }
   }
 
+  // Delete a transaction
   async function deleteTransaction(id) {
     if (!window.confirm("Delete this transaction?")) return;
 
     const token = localStorage.getItem("coinrealmToken");
+
     if (!token) {
       setApiError("Your session has expired. Please log in again.");
       return;
@@ -215,17 +256,27 @@ export default function Transactions() {
 
     try {
       setApiError("");
+
       const response = await fetch(`${API_URL}/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
+
       const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
         throw new Error(data.message || "Could not delete transaction.");
       }
 
-      setTransactions((current) => current.filter((item) => item.id !== id));
-      window.dispatchEvent(new Event("coinrealmTransactionsUpdated"));
+      setTransactions((current) =>
+        current.filter((item) => item.id !== id)
+      );
+
+      window.dispatchEvent(
+        new Event("coinrealmTransactionsUpdated")
+      );
     } catch (error) {
       setApiError(error.message || "Could not delete transaction.");
     }
@@ -233,15 +284,26 @@ export default function Transactions() {
 
   function logout() {
     localStorage.removeItem("coinrealmLoggedIn");
+    localStorage.removeItem("coinrealmToken");
+    localStorage.removeItem("coinrealmUser");
     navigate("/login");
   }
 
-  const savedUser = JSON.parse(
-    localStorage.getItem("coinrealmUser") || "null"
-  );
+  // Read the logged-in user's name safely
+  const savedUser = (() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("coinrealmUser") || "null"
+      );
+    } catch {
+      return null;
+    }
+  })();
 
   const firstName =
-    savedUser?.name?.trim().split(/\s+/)[0] || "there";
+    savedUser?.name?.trim().split(/\s+/)[0] ||
+    savedUser?.fullName?.trim().split(/\s+/)[0] ||
+    "there";
 
   return (
     <div className="dashboard-layout">
@@ -249,17 +311,23 @@ export default function Transactions() {
       {sidebarOpen && (
         <button
           className="sidebar-backdrop"
+          aria-label="Close navigation"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      <aside className={`dashboard-sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
-
+      <aside
+        className={`dashboard-sidebar ${
+          sidebarOpen ? "sidebar-open" : ""
+        }`}
+      >
         <Link to="/" className="dashboard-brand">
           <span className="dashboard-brand-icon">
             <Wallet size={23} />
           </span>
-          <span>Coin<span>Realm</span></span>
+          <span>
+            Coin<span>Realm</span>
+          </span>
         </Link>
 
         <div className="sidebar-caption">WORKSPACE</div>
@@ -276,6 +344,7 @@ export default function Transactions() {
             >
               <Icon size={19} />
               <span>{label}</span>
+
               {label === "Transactions" && (
                 <span className="active-dot" />
               )}
@@ -287,6 +356,7 @@ export default function Transactions() {
           <div className="sidebar-goal-icon">
             <Target size={21} />
           </div>
+
           <strong>Keep moving forward</strong>
           <p>Every small saving brings your goals closer.</p>
           <Link to="/dashboard">Back to dashboard</Link>
@@ -304,6 +374,7 @@ export default function Transactions() {
           <div className="dashboard-topbar-left">
             <button
               className="dashboard-menu-button"
+              aria-label="Open navigation"
               onClick={() => setSidebarOpen(true)}
             >
               <Menu size={22} />
@@ -321,6 +392,7 @@ export default function Transactions() {
             <div className="user-avatar">
               {firstName.charAt(0).toUpperCase()}
             </div>
+
             <div className="topbar-user">
               <strong>{firstName}</strong>
               <span>Personal account</span>
@@ -332,12 +404,17 @@ export default function Transactions() {
           <div>
             <div className="eyebrow">MONEY MOVEMENTS</div>
             <h2>All transactions</h2>
-            <p>Review and manage your recorded income and expenses.</p>
+            <p>
+              Review and manage your recorded income and expenses.
+            </p>
           </div>
 
           <button
             className="dashboard-primary-button"
-            onClick={() => setModalOpen(true)}
+            onClick={() => {
+              setApiError("");
+              setModalOpen(true);
+            }}
           >
             <Plus size={18} /> Add transaction
           </button>
@@ -350,7 +427,9 @@ export default function Transactions() {
         )}
 
         {loading && (
-          <div className="api-loading-message">Loading transactions...</div>
+          <div className="api-loading-message">
+            Loading transactions...
+          </div>
         )}
 
         <section className="summary-grid transaction-summary-grid">
@@ -362,6 +441,7 @@ export default function Transactions() {
                 <ArrowDownRight size={20} />
               </span>
             </div>
+
             <strong>{currency(totals.income)}</strong>
             <div className="summary-foot">Recorded income</div>
           </article>
@@ -373,6 +453,7 @@ export default function Transactions() {
                 <ArrowUpRight size={20} />
               </span>
             </div>
+
             <strong>{currency(totals.expenses)}</strong>
             <div className="summary-foot">Recorded spending</div>
           </article>
@@ -384,9 +465,8 @@ export default function Transactions() {
                 <Wallet size={20} />
               </span>
             </div>
-            <strong>
-              {currency(totals.balance)}
-            </strong>
+
+            <strong>{currency(totals.balance)}</strong>
             <div className="summary-foot">Income − expenses</div>
           </article>
 
@@ -406,14 +486,14 @@ export default function Transactions() {
                 <Search size={16} />
                 <input
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search transactions"
                 />
               </label>
 
               <select
                 value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
+                onChange={(event) => setTypeFilter(event.target.value)}
               >
                 <option value="all">All types</option>
                 <option value="income">Income</option>
@@ -422,9 +502,12 @@ export default function Transactions() {
 
               <select
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+                onChange={(event) =>
+                  setCategoryFilter(event.target.value)
+                }
               >
                 <option value="all">All categories</option>
+
                 {categories.map((category) => (
                   <option key={category} value={category}>
                     {category}
@@ -456,7 +539,9 @@ export default function Transactions() {
                     <tr key={item.id}>
                       <td>
                         <div className="transaction-name">
-                          <span className={`transaction-category-icon ${item.type}`}>
+                          <span
+                            className={`transaction-category-icon ${item.type}`}
+                          >
                             <Icon size={17} />
                           </span>
                           <strong>{item.title}</strong>
@@ -474,12 +559,20 @@ export default function Transactions() {
                       </td>
 
                       <td>
-                        <span className={`transaction-type-pill ${item.type}`}>
+                        <span
+                          className={`transaction-type-pill ${item.type}`}
+                        >
                           {item.type}
                         </span>
                       </td>
 
-                      <td className={item.type === "income" ? "amount-income" : "amount-expense"}>
+                      <td
+                        className={
+                          item.type === "income"
+                            ? "amount-income"
+                            : "amount-expense"
+                        }
+                      >
                         {item.type === "income" ? "+" : "−"}
                         {currency(item.amount)}
                       </td>
@@ -487,6 +580,7 @@ export default function Transactions() {
                       <td>
                         <button
                           className="delete-transaction"
+                          aria-label={`Delete ${item.title}`}
                           onClick={() => deleteTransaction(item.id)}
                           title="Delete transaction"
                         >
@@ -500,7 +594,9 @@ export default function Transactions() {
                 {filteredTransactions.length === 0 && (
                   <tr>
                     <td colSpan="6" className="empty-transactions">
-                      {loading ? "Loading transactions..." : "No matching transactions found."}
+                      {loading
+                        ? "Loading transactions..."
+                        : "No matching transactions found."}
                     </td>
                   </tr>
                 )}
@@ -511,7 +607,9 @@ export default function Transactions() {
 
         <footer className="dashboard-footer">
           <span>CoinRealm · Personal finance workspace</span>
-          <span>Stored securely in your CoinRealm account · Not connected to a bank</span>
+          <span>
+            Stored securely in your CoinRealm account · Not connected to a bank
+          </span>
         </footer>
 
       </main>
@@ -523,39 +621,58 @@ export default function Transactions() {
         >
           <section
             className="transaction-modal"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transaction-modal-title"
+            onClick={(event) => event.stopPropagation()}
           >
             <div className="modal-heading">
               <div>
                 <span className="eyebrow">MONEY MOVEMENT</span>
-                <h2>Add transaction</h2>
+                <h2 id="transaction-modal-title">Add transaction</h2>
               </div>
 
               <button
+                type="button"
                 className="modal-close"
+                aria-label="Close"
                 onClick={() => setModalOpen(false)}
               >
                 ×
               </button>
             </div>
 
-            <form className="transaction-form" onSubmit={addTransaction}>
+            <form
+              className="transaction-form"
+              onSubmit={addTransaction}
+            >
 
               <label>Transaction name</label>
               <input
                 value={form.title}
-                onChange={(e) =>
-                  setForm({ ...form, title: e.target.value })
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    title: event.target.value,
+                  })
                 }
                 placeholder="e.g. Grocery shopping"
+                maxLength="100"
                 required
               />
 
               <label>Transaction type</label>
               <select
                 value={form.type}
-                onChange={(e) =>
-                  setForm({ ...form, type: e.target.value })
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    type: event.target.value,
+                    category:
+                      event.target.value === "income"
+                        ? "Income"
+                        : "Food",
+                  })
                 }
               >
                 <option value="expense">Expense</option>
@@ -567,8 +684,11 @@ export default function Transactions() {
                   <label>Category</label>
                   <select
                     value={form.category}
-                    onChange={(e) =>
-                      setForm({ ...form, category: e.target.value })
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        category: event.target.value,
+                      })
                     }
                   >
                     <option>Food</option>
@@ -586,8 +706,11 @@ export default function Transactions() {
               <input
                 type="date"
                 value={form.date}
-                onChange={(e) =>
-                  setForm({ ...form, date: e.target.value })
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    date: event.target.value,
+                  })
                 }
                 required
               />
@@ -598,8 +721,11 @@ export default function Transactions() {
                 min="0.01"
                 step="0.01"
                 value={form.amount}
-                onChange={(e) =>
-                  setForm({ ...form, amount: e.target.value })
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    amount: event.target.value,
+                  })
                 }
                 placeholder="Enter amount"
                 required
@@ -610,7 +736,8 @@ export default function Transactions() {
                 className="dashboard-primary-button modal-submit"
                 disabled={saving}
               >
-                <Plus size={17} /> {saving ? "Saving..." : "Save transaction"}
+                <Plus size={17} />
+                {saving ? "Saving..." : "Save transaction"}
               </button>
 
             </form>

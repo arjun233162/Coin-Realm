@@ -8,24 +8,43 @@ const router = express.Router();
 // All budget routes require login
 router.use(authMiddleware);
 
-// 1. GET all budgets for logged-in user
+// Get the logged-in user's budget table
+function getUserTable(userId) {
+    const id = Number(userId);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Invalid user ID.");
+    }
+
+    return `user_${id}_budgets`;
+}
+
+// 1. GET all budgets
 router.get("/", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [rows] = await db.query(
-            "SELECT * FROM budgets WHERE user_id = ? ORDER BY month_start DESC",
+            `SELECT * FROM \`${table}\`
+             WHERE user_id = ?
+             ORDER BY month_start DESC`,
             [req.userId]
         );
 
         res.json(rows);
+
     } catch (error) {
         console.error("Get budgets error:", error);
-        res.status(500).json({ message: "Failed to fetch budgets" });
+        res.status(500).json({
+            message: "Failed to fetch budgets"
+        });
     }
 });
 
 // 2. ADD a new budget
 router.post("/", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
         const { monthly_limit, month_start } = req.body;
 
         if (
@@ -40,8 +59,9 @@ router.post("/", async (req, res) => {
         }
 
         const [result] = await db.query(
-            `INSERT INTO budgets (user_id, monthly_limit, month_start)
-             VALUES (?, ?, ?)`,
+            `INSERT INTO \`${table}\`
+            (user_id, monthly_limit, month_start)
+            VALUES (?, ?, ?)`,
             [req.userId, Number(monthly_limit), month_start]
         );
 
@@ -49,6 +69,7 @@ router.post("/", async (req, res) => {
             message: "Budget created successfully",
             budget_id: result.insertId
         });
+
     } catch (error) {
         console.error("Add budget error:", error);
 
@@ -58,13 +79,16 @@ router.post("/", async (req, res) => {
             });
         }
 
-        res.status(500).json({ message: "Failed to create budget" });
+        res.status(500).json({
+            message: "Failed to create budget"
+        });
     }
 });
 
 // 3. UPDATE a budget
 router.put("/:id", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
         const { monthly_limit, month_start } = req.body;
         const { id } = req.params;
 
@@ -79,7 +103,7 @@ router.put("/:id", async (req, res) => {
         }
 
         const [result] = await db.query(
-            `UPDATE budgets
+            `UPDATE \`${table}\`
              SET monthly_limit = ?, month_start = ?
              WHERE budget_id = ? AND user_id = ?`,
             [Number(monthly_limit), month_start, id, req.userId]
@@ -91,7 +115,10 @@ router.put("/:id", async (req, res) => {
             });
         }
 
-        res.json({ message: "Budget updated successfully" });
+        res.json({
+            message: "Budget updated successfully"
+        });
+
     } catch (error) {
         console.error("Update budget error:", error);
 
@@ -101,15 +128,20 @@ router.put("/:id", async (req, res) => {
             });
         }
 
-        res.status(500).json({ message: "Failed to update budget" });
+        res.status(500).json({
+            message: "Failed to update budget"
+        });
     }
 });
 
 // 4. DELETE a budget
 router.delete("/:id", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [result] = await db.query(
-            "DELETE FROM budgets WHERE budget_id = ? AND user_id = ?",
+            `DELETE FROM \`${table}\`
+             WHERE budget_id = ? AND user_id = ?`,
             [req.params.id, req.userId]
         );
 
@@ -119,10 +151,16 @@ router.delete("/:id", async (req, res) => {
             });
         }
 
-        res.json({ message: "Budget deleted successfully" });
+        res.json({
+            message: "Budget deleted successfully"
+        });
+
     } catch (error) {
         console.error("Delete budget error:", error);
-        res.status(500).json({ message: "Failed to delete budget" });
+
+        res.status(500).json({
+            message: "Failed to delete budget"
+        });
     }
 });
 

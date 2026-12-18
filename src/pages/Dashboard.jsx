@@ -37,27 +37,6 @@ import {
 } from "recharts";
 import "../Dashboard.css";
 
-const defaultTransactions = [
-  { id: 1, title: "Grocery shopping", category: "Food", date: "Today", amount: 1250, type: "expense" },
-  { id: 2, title: "Monthly salary", category: "Income", date: "Yesterday", amount: 35000, type: "income" },
-  { id: 3, title: "Cab ride", category: "Transport", date: "Yesterday", amount: 280, type: "expense" },
-  { id: 4, title: "Online shopping", category: "Shopping", date: "20 Oct", amount: 1899, type: "expense" },
-];
-
-const defaultGoals = [
-  { id: 1, title: "New Laptop", saved: 28000, target: 50000, emoji: "💻" },
-  { id: 2, title: "Dream Vacation", saved: 12500, target: 40000, emoji: "✈️" },
-  { id: 3, title: "Emergency Fund", saved: 18000, target: 30000, emoji: "🛡️" },
-];
-
-const chartData = [
-  { month: "May", income: 32000, expenses: 21000 },
-  { month: "Jun", income: 35000, expenses: 24500 },
-  { month: "Jul", income: 35000, expenses: 19000 },
-  { month: "Aug", income: 38000, expenses: 27000 },
-  { month: "Sep", income: 35000, expenses: 22500 },
-  { month: "Oct", income: 40000, expenses: 24000 },
-];
 
 const navItems = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -76,24 +55,6 @@ const currency = (amount) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
-function getStoredTransactions() {
-  try {
-    const stored = localStorage.getItem("coinrealmTransactions");
-    return stored ? JSON.parse(stored) : defaultTransactions;
-  } catch {
-    return defaultTransactions;
-  }
-}
-
-function getStoredGoals() {
-  try {
-    const stored = localStorage.getItem("coinrealmGoals");
-    return stored ? JSON.parse(stored) : defaultGoals;
-  } catch {
-    return defaultGoals;
-  }
-}
-
 function categoryIcon(category) {
   const icons = {
     Food: Utensils,
@@ -108,8 +69,9 @@ function categoryIcon(category) {
 export default function Dashboard() {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [transactions, setTransactions] = useState(getStoredTransactions);
-  const [goals] = useState(getStoredGoals);
+  const [transactions, setTransactions] = useState([]);
+  const [goals, setGoals] = useState([]);
+  const [, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState({
@@ -119,9 +81,72 @@ export default function Dashboard() {
     type: "expense",
   });
 
-  useEffect(() => {
-    localStorage.setItem("coinrealmTransactions", JSON.stringify(transactions));
-  }, [transactions]);
+  
+useEffect(() => {
+  const token = localStorage.getItem("coinrealmToken");
+
+  if (!token) {
+    navigate("/login");
+    return;
+  }
+
+  const fetchDashboardData = async () => {
+    try {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+      };
+
+      const [transactionResponse, goalResponse] = await Promise.all([
+        fetch("http://localhost:5000/api/transactions", { headers }),
+        fetch("http://localhost:5000/api/savings-goals", { headers }),
+      ]);
+
+      if (transactionResponse.status === 401 || goalResponse.status === 401) {
+        localStorage.removeItem("coinrealmToken");
+        localStorage.removeItem("coinrealmUser");
+        localStorage.removeItem("coinrealmLoggedIn");
+        navigate("/login");
+        return;
+      }
+
+      if (!transactionResponse.ok || !goalResponse.ok) {
+        throw new Error("Could not load dashboard data.");
+      }
+
+      const transactionData = await transactionResponse.json();
+      const goalData = await goalResponse.json();
+
+      setTransactions(
+        transactionData.map((item) => ({
+          id: item.transaction_id,
+          title: item.title,
+          category: item.category,
+          date: item.transaction_date,
+          amount: Number(item.amount),
+          type: item.type,
+        }))
+      );
+
+      setGoals(
+        goalData.map((item) => ({
+          id: item.goal_id,
+          title: item.goal_name,
+          saved: Number(item.saved_amount),
+          target: Number(item.target_amount),
+          emoji: "🎯",
+        }))
+      );
+
+    } catch (error) {
+      console.error("Dashboard loading error:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchDashboardData();
+}, [navigate]);
+
 
   const totals = useMemo(() => {
     const income = transactions
@@ -139,25 +164,84 @@ export default function Dashboard() {
     `${item.title} ${item.category}`.toLowerCase().includes(search.toLowerCase())
   );
 
-  function addTransaction(event) {
-    event.preventDefault();
+  
+async function addTransaction(event) {
+  event.preventDefault();
 
-    const amount = Number(form.amount);
-    if (!form.title.trim() || !Number.isFinite(amount) || amount <= 0) return;
+  const amount = Number(form.amount);
 
-    const newTransaction = {
-      id: Date.now(),
-      title: form.title.trim(),
-      category: form.type === "income" ? "Income" : form.category,
-      date: "Today",
-      amount,
-      type: form.type,
-    };
-
-    setTransactions((current) => [newTransaction, ...current]);
-    setForm({ title: "", category: "Food", amount: "", type: "expense" });
-    setModalOpen(false);
+  if (!form.title.trim() || !Number.isFinite(amount) || amount <= 0) {
+    return;
   }
+
+  const token = localStorage.getItem("coinrealmToken");
+
+  try {
+    const response = await fetch("http://localhost:5000/api/transactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        title: form.title.trim(),
+        amount,
+        type: form.type,
+        category: form.type === "income" ? "Income" : form.category,
+        transaction_date: new Date().toISOString().slice(0, 10),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to save transaction.");
+    }
+
+    // Reload transactions from the database
+    const refreshResponse = await fetch(
+      "http://localhost:5000/api/transactions",
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!refreshResponse.ok) {
+      throw new Error("Transaction saved, but refreshing failed.");
+    }
+
+    const refreshedTransactions = await refreshResponse.json();
+
+    setTransactions(
+      refreshedTransactions.map((item) => ({
+        id: item.transaction_id,
+        title: item.title,
+        category: item.category,
+        date: item.transaction_date,
+        amount: Number(item.amount),
+        type: item.type,
+      }))
+    );
+
+    setForm({
+      title: "",
+      category: "Food",
+      amount: "",
+      type: "expense",
+    });
+
+    setModalOpen(false);
+
+    alert("Transaction saved successfully!");
+
+  } catch (error) {
+    console.error("Add transaction error:", error);
+    alert(error.message);
+  }
+}
+
 
   function logout() {
     localStorage.removeItem("coinrealmLoggedIn");
@@ -264,7 +348,7 @@ export default function Dashboard() {
             </div>
             <strong>{currency(totals.balance)}</strong>
             <div className="summary-foot">
-              <span className="summary-neutral">Demo total</span>
+             <span className="summary-neutral">Current balance</span>
               <span>Income − expenses</span>
             </div>
           </article>
@@ -321,7 +405,7 @@ export default function Dashboard() {
 
             <div className="dashboard-chart">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 12, right: 5, left: -18, bottom: 0 }}>
+                <AreaChart data={[]} margin={{ top: 12, right: 5, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#ffad5c" stopOpacity={0.25} />
@@ -355,7 +439,7 @@ export default function Dashboard() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-            <p className="chart-disclaimer">Illustrative historical sample data.</p>
+           <p className="chart-disclaimer">Your recorded financial activity will appear here.</p>
           </article>
 
           <article className="dashboard-panel goals-panel">
@@ -460,7 +544,7 @@ export default function Dashboard() {
                 })}
                 {filteredTransactions.length === 0 && (
                   <tr>
-                    <td colSpan="5" className="empty-transactions">No matching transactions found.</td>
+                    <td colSpan="5" className="empty-transactions">No transactions found.</td>
                   </tr>
                 )}
               </tbody>

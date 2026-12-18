@@ -8,19 +8,34 @@ const router = express.Router();
 // All routes require authentication
 router.use(authMiddleware);
 
-// 1. GET all category budgets for logged-in user
+// Get the logged-in user's category budget table
+function getUserTable(userId) {
+    const id = Number(userId);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Invalid user ID.");
+    }
+
+    return `user_${id}_category_budgets`;
+}
+
+// 1. GET all category budgets
 router.get("/", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [rows] = await db.query(
-            `SELECT * FROM category_budgets
+            `SELECT * FROM \`${table}\`
              WHERE user_id = ?
              ORDER BY month_start DESC`,
             [req.userId]
         );
 
         res.json(rows);
+
     } catch (error) {
         console.error("Get category budgets error:", error);
+
         res.status(500).json({
             message: "Failed to fetch category budgets"
         });
@@ -30,6 +45,8 @@ router.get("/", async (req, res) => {
 // 2. ADD a category budget
 router.post("/", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const { category, spending_limit, month_start } = req.body;
 
         if (
@@ -43,10 +60,10 @@ router.post("/", async (req, res) => {
             });
         }
 
-        // Prevent duplicate category budgets for the same user and month
+        // Check for duplicate category budget
         const [existing] = await db.query(
             `SELECT category_budget_id
-             FROM category_budgets
+             FROM \`${table}\`
              WHERE user_id = ? AND category = ? AND month_start = ?`,
             [req.userId, category.trim(), month_start]
         );
@@ -58,7 +75,7 @@ router.post("/", async (req, res) => {
         }
 
         const [result] = await db.query(
-            `INSERT INTO category_budgets
+            `INSERT INTO \`${table}\`
              (user_id, category, spending_limit, month_start)
              VALUES (?, ?, ?, ?)`,
             [
@@ -76,6 +93,7 @@ router.post("/", async (req, res) => {
 
     } catch (error) {
         console.error("Add category budget error:", error);
+
         res.status(500).json({
             message: "Failed to create category budget"
         });
@@ -85,6 +103,8 @@ router.post("/", async (req, res) => {
 // 3. UPDATE a category budget
 router.put("/:id", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const { category, spending_limit, month_start } = req.body;
         const { id } = req.params;
 
@@ -100,7 +120,7 @@ router.put("/:id", async (req, res) => {
         }
 
         const [result] = await db.query(
-            `UPDATE category_budgets
+            `UPDATE \`${table}\`
              SET category = ?, spending_limit = ?, month_start = ?
              WHERE category_budget_id = ? AND user_id = ?`,
             [
@@ -124,6 +144,7 @@ router.put("/:id", async (req, res) => {
 
     } catch (error) {
         console.error("Update category budget error:", error);
+
         res.status(500).json({
             message: "Failed to update category budget"
         });
@@ -133,8 +154,10 @@ router.put("/:id", async (req, res) => {
 // 4. DELETE a category budget
 router.delete("/:id", async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [result] = await db.query(
-            `DELETE FROM category_budgets
+            `DELETE FROM \`${table}\`
              WHERE category_budget_id = ? AND user_id = ?`,
             [req.params.id, req.userId]
         );
@@ -151,6 +174,7 @@ router.delete("/:id", async (req, res) => {
 
     } catch (error) {
         console.error("Delete category budget error:", error);
+
         res.status(500).json({
             message: "Failed to delete category budget"
         });

@@ -5,29 +5,52 @@ import authMiddleware from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// Get only the logged-in user's transactions
+// Get the logged-in user's table name
+function getUserTable(userId) {
+    const id = Number(userId);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Invalid user ID.");
+    }
+
+    return `user_${id}_transactions`;
+}
+
+// GET TRANSACTIONS
 router.get("/", authMiddleware, async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [transactions] = await db.execute(
-            `SELECT * FROM transactions
+            `SELECT * FROM \`${table}\`
              WHERE user_id = ?
              ORDER BY transaction_date DESC`,
             [req.userId]
         );
 
         res.json(transactions);
+
     } catch (error) {
-        console.error(error);
+        console.error("Fetch transactions error:", error);
+
         res.status(500).json({
             message: "Could not fetch transactions."
         });
     }
 });
 
-// Add a transaction
+// ADD TRANSACTION
 router.post("/", authMiddleware, async (req, res) => {
     try {
-        const { title, amount, type, category, transaction_date } = req.body;
+        const table = getUserTable(req.userId);
+
+        const {
+            title,
+            amount,
+            type,
+            category,
+            transaction_date
+        } = req.body;
 
         if (
             !title?.trim() ||
@@ -43,7 +66,7 @@ router.post("/", authMiddleware, async (req, res) => {
         }
 
         const [result] = await db.execute(
-            `INSERT INTO transactions
+            `INSERT INTO \`${table}\`
             (user_id, title, amount, type, category, transaction_date)
             VALUES (?, ?, ?, ?, ?, ?)`,
             [
@@ -62,18 +85,21 @@ router.post("/", authMiddleware, async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("Add transaction error:", error);
+
         res.status(500).json({
             message: "Could not add transaction."
         });
     }
 });
 
-// Delete only the logged-in user's transaction
+// DELETE TRANSACTION
 router.delete("/:id", authMiddleware, async (req, res) => {
     try {
+        const table = getUserTable(req.userId);
+
         const [result] = await db.execute(
-            `DELETE FROM transactions
+            `DELETE FROM \`${table}\`
              WHERE transaction_id = ? AND user_id = ?`,
             [req.params.id, req.userId]
         );
@@ -89,7 +115,8 @@ router.delete("/:id", authMiddleware, async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("Delete transaction error:", error);
+
         res.status(500).json({
             message: "Could not delete transaction."
         });
